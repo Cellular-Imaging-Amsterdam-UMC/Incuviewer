@@ -5,7 +5,7 @@ const Graphs = {
     if (!this.plate) {
       this.plate = new PlateView($('plateGraph'), { mode: 'multi', labels: false });
       this.plate.onSelect = () => this.draw();
-      ['gType', 'gMetric', 'gNorm', 'gNormMode', 'gGroup', 'gErr', 'gTime', 'gScan', 'crCompound', 'crResp', 'crFilter', 'crTop', 'crBottom', 'hCh', 'hFeat', 'hBins']
+      ['gType', 'gMetric', 'gNorm', 'gNormMode', 'gGroup', 'gErr', 'gTime', 'gScan', 'crCompound', 'crResp', 'crFilter', 'crTop', 'crBottom']
         .forEach(id => $(id).addEventListener('change', () => { this.controls(); this.draw(); }));
       $('gSelAll').onclick = () => { this.plate.setSelection(S.results.wells); this.draw(); };
       $('gSelNone').onclick = () => { this.plate.setSelection([]); this.draw(); };
@@ -34,6 +34,7 @@ const Graphs = {
     if (R.plateMap) R.wells.forEach(w => (R.plateMap.wells[w] ? R.plateMap.wells[w].items : []).forEach(it => { if (it.conc !== undefined && it.type === 'Compound') comps.add(it.name); else others.add(Archive.itemLabel(it)); }));
     $('crCompound').innerHTML = [...comps].map(c => `<option>${esc(c)}</option>`).join('') || '<option value="">(no compound concentrations in plate map)</option>';
     $('crFilter').innerHTML = '<option value="">(all)</option>' + [...others].map(c => `<option>${esc(c)}</option>`).join('');
+    this.initExtra();
     this.controls();
   },
   fillMetrics() {
@@ -76,7 +77,7 @@ const Graphs = {
   rawWell(key, i, well) {
     const R = S.results, sk = R.scans[i].key;
     let s = 0, n = 0;
-    for (const f of R.fields) { const m = R.perImage[`${sk}|${well}|${f}`]; if (m && m[key] !== undefined) { s += m[key]; n++; } }
+    for (const f of R.fields) { const m = R.perImage[`${sk}|${well}|${f}`]; if (m && m[key] !== undefined && m[key] !== null) { s += m[key]; n++; } }
     return n ? s / n : null;
   },
   wellValue(key, i, well) {

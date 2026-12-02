@@ -20,6 +20,9 @@ const FORM = {
   green: { title: 'Green fluorescence', color: '#22ff44' },
   red: { title: 'Red fluorescence', color: '#ff3030' },
   overlap: { title: 'Overlap (red + green)', color: '#ffffff', fields: [['minArea', 'Min overlap area', 'num', 'µm²', 0, 10000, 5]] },
+  cbc: { title: 'Cell-by-cell: caspase+ nuclei', color: '#3ccf7a', fields: [
+    ['threshold', 'Caspase+ if mean green in nucleus ≥', 'num', 'GCU', -5, 1000, 0.25],
+    ['minFrac', '…and nucleus covered by green ≥', 'num', '0–1', 0, 1, 0.05]] },
 };
 const fluorFields = (unit) => [
   ['method', 'Segmentation', 'select', [['tophat', 'Top-Hat background'], ['adaptive', 'Adaptive (local background)'], ['fixed', 'Fixed threshold']]],
@@ -54,7 +57,7 @@ const Analysis = {
     $('anNext').onclick = () => this.select(this.idx + 1);
     $('btnPreview').onclick = () => this.preview();
     $('btnPreviewAll').onclick = () => this.previewAll();
-    ['lyPhase', 'lyGreen', 'lyRed', 'lyOverlap', 'lyFill'].forEach(id => $(id).onchange = () => this.overlay());
+    ['lyPhase', 'lyGreen', 'lyRed', 'lyOverlap', 'lyCasp', 'lyFill'].forEach(id => $(id).onchange = () => this.overlay());
     ['anShowPh', 'anShowG', 'anShowR'].forEach(id => $(id).onchange = () => this.display());
     $('defName').oninput = () => { S.def.name = $('defName').value; this.saveLocal(); };
     $('btnSaveDef').onclick = () => download((S.def.name || 'analysis').replace(/[^\w.-]+/g, '_') + '.definition.json', JSON.stringify(S.def, null, 1), 'application/json');
@@ -98,8 +101,9 @@ const Analysis = {
     const html = [];
     for (const [sec, cfg] of Object.entries(FORM)) {
       const d = S.def[sec];
-      const hasCh = sec === 'phase' ? S.vessel && S.vessel.channels.has('Ph') : sec === 'green' ? S.vessel && S.vessel.channels.has('C1') : sec === 'red' ? S.vessel && S.vessel.channels.has('C2') : true;
-      html.push(`<details class="fsec" data-sec="${sec}" ${sec !== 'overlap' ? 'open' : ''}><summary><input type="checkbox" data-k="enabled" ${d.enabled && hasCh ? 'checked' : ''} ${hasCh ? '' : 'disabled'}><span class="sw" style="background:${cfg.color}"></span>${cfg.title}</summary><div class="body">`);
+      if (!S.def[sec]) S.def[sec] = clone(Core.DEFAULT_DEFINITION[sec]);
+      const hasCh = sec === 'phase' ? S.vessel && S.vessel.channels.has('Ph') : sec === 'green' ? S.vessel && S.vessel.channels.has('C1') : sec === 'red' ? S.vessel && S.vessel.channels.has('C2') : sec === 'cbc' ? S.vessel && S.vessel.channels.has('C1') && S.vessel.channels.has('C2') : true;
+      html.push(`<details class="fsec" data-sec="${sec}" ${sec !== 'overlap' && sec !== 'cbc' ? 'open' : ''}><summary><input type="checkbox" data-k="enabled" ${d.enabled && hasCh ? 'checked' : ''} ${hasCh ? '' : 'disabled'}><span class="sw" style="background:${cfg.color}"></span>${cfg.title}</summary><div class="body">`);
       for (const f of cfg.fields) {
         if (typeof f === 'string') { html.push(`<div class="subhead">${f.slice(1)}</div>`); continue; }
         const [k, label, type, a, mn, mx, st] = f;
@@ -298,6 +302,7 @@ const Analysis = {
       r.green && $('lyGreen').checked ? { data: r.green.labels, color: '#b4ff3a', fill, alpha: 0.45 } : null,
       r.red && $('lyRed').checked ? { data: r.red.labels, color: '#ff4fd8', fill, alpha: 0.45 } : null,
       r.overlap && $('lyOverlap').checked ? { data: r.overlap.labels, color: '#ffffff', fill: true, alpha: 0.7 } : null,
+      r.cbc && $('lyCasp').checked ? { data: r.cbc.labels, color: '#3ccf7a', fill: true, alpha: 0.55 } : null,
     ].filter(Boolean));
   },
   hover(p) {
@@ -310,14 +315,18 @@ const Analysis = {
     for (const [k, nm, u] of [['red', 'Red', 'RCU'], ['green', 'Green', 'GCU']]) {
       if (!r[k]) continue;
       const l = r[k].labels[i];
-      if (l) { const o = r[k].objects[l - 1]; out.push([`<b>${nm} object</b>`, '#' + l], ['area', o.areaUm.toFixed(0) + ' µm²'], ['mean int.', o.mean.toFixed(2) + ' ' + u], ['integrated', o.intInt.toFixed(0)], ['eccentricity', o.ecc.toFixed(2)]); }
+      if (l) {
+        const o = r[k].objects[l - 1]; out.push([`<b>${nm} object</b>`, '#' + l], ['area', o.areaUm.toFixed(0) + ' µm²'], ['mean int.', o.mean.toFixed(2) + ' ' + u], ['integrated', o.intInt.toFixed(0)], ['eccentricity', o.ecc.toFixed(2)]);
+        if (k === 'red' && o.gmean !== undefined) out.push(['green in nucleus', o.gmean.toFixed(2) + ' GCU'], ['green coverage', (100 * o.gfrac).toFixed(0) + ' %'], ['status', o.casp ? '<span style="color:var(--ok)">caspase+</span>' : 'caspase−']);
+        if (k === 'green' && o.hasNuc !== undefined) out.push(['on a nucleus', o.hasNuc ? 'yes' : '<span style="color:var(--warn)">no</span>']);
+      }
     }
     $('anObj').innerHTML = out.map(([a, b]) => `<div>${a}</div><div class="mono">${b}</div>`).join('');
     $('anObj').classList.remove('muted');
   },
   allTable() {
-    const keys = ['phase_confluence', 'red_count', 'green_count', 'overlap_count', 'overlap_pct_red'];
-    const names = { phase_confluence: 'Conf. %', red_count: 'Red #', green_count: 'Green #', overlap_count: 'Ovl #', overlap_pct_red: 'R+G % of R' };
+    const keys = ['phase_confluence', 'red_count', 'green_count', 'cbc_pct', 'overlap_pct_red'];
+    const names = { phase_confluence: 'Conf. %', red_count: 'Red #', green_count: 'Green #', cbc_pct: 'Casp+ %', overlap_pct_red: 'R+G % of R' };
     const rows = S.imageSet.map(it => [it, this.previews[this.itemKey(it)]]).filter(x => x[1]);
     if (!rows.length) { $('anAllMetrics').innerHTML = '—'; return; }
     $('anAllMetrics').innerHTML = `<table class="data"><tr><th>Image</th>${keys.map(k => `<th>${names[k]}</th>`).join('')}</tr>${rows.map(([it, r]) => `<tr><td>${it.well}-${it.field} ${S.vessel.scanList[it.scan].elapsed.toFixed(0)}h</td>${keys.map(k => `<td class="mono">${fmt(r.metrics[k])}</td>`).join('')}</tr>`).join('')}</table>`;
@@ -469,6 +478,7 @@ const Run = {
   },
   save() {
     if (!S.results) return;
+    S.results.report = { figures: Report.figures, notes: Report.notes, student: Report.student };
     download(`${(S.results.def.name || 'results').replace(/[^\w.-]+/g, '_')}_vessel${S.results.vessel}.results.json`, JSON.stringify(S.results), 'application/json');
   },
   async load(f) {
@@ -476,6 +486,10 @@ const Run = {
       const r = JSON.parse(await f.text());
       if (!r.perImage || !r.scans) throw new Error('not an IncuView results file');
       if (S.vessel && r.vessel !== S.vessel.id) toast(`Note: results are from vessel ${r.vessel}, the open archive is vessel ${S.vessel.id}.`);
+      if (r.report && (r.report.figures || []).length + Object.keys(r.report.notes || {}).length > 0) {
+        if (!Report.figures.length && !Object.values(Report.notes).some(v => v && v.trim())) { Report.figures = r.report.figures || []; Report.notes = r.report.notes || {}; Report.student = r.report.student || Report.student; Report.save(); toast('Report (answers and figures) restored from the results file.'); }
+        else toast('This results file contains a report, but you already have one in this browser, so yours was kept. Clear it in tab 6 to load the file’s report.');
+      }
       this.setResults(r);
       Tabs.show('graphs');
     } catch (e) { toast('Could not load results: ' + e.message, true); }

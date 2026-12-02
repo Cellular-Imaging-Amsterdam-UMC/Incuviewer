@@ -185,3 +185,44 @@ table.data th { color: var(--muted); font-weight: 500; position: sticky; top: 0;
 .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; width: min(560px, 94vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 14px; }
 .modal .field { grid-template-columns: 1fr auto; margin: 10px 0; }
+
+.pinbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: none; }
+.pinbar #gHint { max-width: 60%; }
+
+/* questions */
+.qlist { display: flex; flex-direction: column; gap: 4px; }
+.qcard { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid transparent; cursor: pointer; }
+.qcard:hover { border-color: var(--line); }
+.qcard.active { border-color: var(--accent); }
+.qcard .qn { width: 30px; height: 30px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.qcard .qt { font-weight: 600; font-size: 12px; }
+.qmain { overflow: auto; padding: 20px 28px 60px; max-width: 980px; }
+.qtitle { font-size: 18px; margin: 4px 0 10px; line-height: 1.35; }
+.qbg { color: #c9d1dc; line-height: 1.6; }
+.qsteps { padding-left: 20px; }
+.qsteps li { margin: 10px 0; line-height: 1.5; }
+.qsteps .btn-row { margin-top: 5px; }
+#qAnswer { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: 13px/1.5 var(--font); resize: vertical; }
+.qfigs { display: flex; flex-direction: column; gap: 10px; }
+.qfig { display: grid; grid-template-columns: 260px minmax(0,1fr); gap: 12px; background: var(--panel-2); border-radius: 8px; padding: 8px; }
+.qfig img { width: 100%; border-radius: 4px; background: #fff; }
+.qfig .qcap { width: 100%; margin-bottom: 4px; }
+/* experiment */
+.exp .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+.exp .ecard { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.exp .ecard .k { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.exp .ecard .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.exp .ecard .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.exp .pm { display: grid; grid-template-columns: 22px repeat(12, minmax(0,1fr)); gap: 3px; max-width: 760px; margin: 10px 0; }
+.exp .pm .h { font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.exp .pm .w { aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; color: rgba(255,255,255,.9); border: 2px solid transparent; position: relative; }
+.exp .pm .w.img { border-color: #fff; }
+.exp .legend2 { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin: 6px 0 14px; }
+.exp .legend2 span.sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+.exp figure { margin: 10px 0 18px; }
+.exp svg text { fill: var(--text); font: 11px var(--font); }
+.exp .warn { color: var(--warn); }
+.exp pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 12px/1.5 var(--mono); overflow: auto; }
+
+.side div > h3:first-child { margin-top: 14px; }
+.exp .pm { max-width: 600px; }

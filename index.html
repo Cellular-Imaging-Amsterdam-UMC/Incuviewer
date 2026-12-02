@@ -10,11 +10,13 @@
 <header class="topbar">
   <div class="brand">IncuView<span>Incucyte archive viewer &amp; analyzer</span></div>
   <nav class="tabs" id="tabs">
+    <button data-tab="experiment">Experiment</button>
     <button data-tab="plate" disabled>1 Plate</button>
     <button data-tab="images" disabled>2 Images</button>
     <button data-tab="analysis" disabled>3 Analysis</button>
     <button data-tab="run" disabled>4 Run</button>
     <button data-tab="graphs" disabled>5 Graphs &amp; export</button>
+    <button data-tab="questions">6 Questions</button>
     <button data-tab="help">Help</button>
   </nav>
   <div class="archive-info" id="archiveInfo"></div>
@@ -133,6 +135,8 @@
           <label class="btn sm">Load definition…<input type="file" id="loadDef" accept=".json" hidden></label>
           <button class="btn sm" id="btnResetDef">Reset defaults</button>
         </div>
+        <h3>3 · Robustness</h3>
+        <div class="btn-row"><button class="btn sm" id="btnSens" title="Vary one parameter and see how the results change (question 5)">Sensitivity analysis…</button></div>
       </aside>
       <div class="center">
         <div class="toolbar">
@@ -147,6 +151,7 @@
           <label class="inline small"><input type="checkbox" id="lyGreen" checked>Green</label>
           <label class="inline small"><input type="checkbox" id="lyRed" checked>Red</label>
           <label class="inline small"><input type="checkbox" id="lyOverlap">Overlap</label>
+          <label class="inline small" title="Nuclei classified as caspase-positive (cell-by-cell)"><input type="checkbox" id="lyCasp">Casp+ nuclei</label>
           <label class="inline small"><input type="checkbox" id="lyFill">fill</label>
           <span class="spacer"></span>
           <span class="small muted">Display:</span>
@@ -226,8 +231,15 @@
           <option value="time">Time plot</option>
           <option value="plate">Microplate graph</option>
           <option value="cr">Concentration response (EC50/IC50)</option>
-          <option value="hist">Histogram (objects)</option>
           <option value="bar">Bar chart at one scan</option>
+          <optgroup label="Question tools">
+          <option value="gr">Q1 · Growth-rate inhibition (GR)</option>
+          <option value="potency">Q2 · Potency over time (EC50 per scan)</option>
+          <option value="kinetics">Q3 · Kinetics: onset &amp; rate</option>
+          <option value="scatter">Q4 · Cell-by-cell scatter (objects)</option>
+          <option value="box">Q4 · Distributions per group (box / violin)</option>
+          <option value="hist">Histogram (objects)</option>
+          </optgroup>
         </select>
         <h3>Metric</h3>
         <select id="gMetric" style="width:100%"></select>
@@ -239,10 +251,32 @@
           <div class="field"><span>Name</span><input type="text" id="umName" style="width:150px" placeholder="auto"></div>
           <div class="btn-row"><button class="btn sm primary" id="umAdd">Add</button><button class="btn sm" id="umCancel">Cancel</button></div>
         </div>
-        <div id="gHistOpts" class="hidden">
-          <div class="field"><span>Channel</span><select id="hCh"><option value="red">Red</option><option value="green">Green</option><option value="phase">Phase cells (Cellpose)</option></select></div>
-          <div class="field"><span>Feature</span><select id="hFeat"><option value="0">Area (µm²)</option><option value="1">Mean intensity</option><option value="2">Integrated intensity</option><option value="3">Eccentricity</option></select></div>
-          <div class="field"><span>Bins</span><input type="number" id="hBins" value="40"></div>
+        <div id="gObjOpts" class="hidden">
+          <h3>Objects</h3>
+          <div class="field"><span>Objects</span><select id="oCh"><option value="red">Red nuclei</option><option value="green">Green objects</option><option value="phase">Phase cells (Cellpose)</option></select></div>
+          <div class="field" id="oFeatRow"><span>Feature</span><select id="oFeat" style="width:170px"></select></div>
+          <div class="field" id="oXRow"><span>X axis</span><select id="oX" style="width:170px"></select></div>
+          <div class="field" id="oYRow"><span>Y axis</span><select id="oY" style="width:170px"></select></div>
+          <div class="field" id="oSplitRow"><span>Colour / split by</span><select id="oSplit"><option value="group">group</option><option value="status">caspase status (+/−)</option></select></div>
+          <div class="field" id="oThrRow"><span>Caspase+ if green in nucleus ≥ <span class="unit">(GCU)</span></span><input type="number" id="oThr" step="0.5" value="2"></div>
+          <div class="field" id="oBinsRow"><span>Bins</span><input type="number" id="oBins" value="40"></div>
+          <div class="field" id="oMaxRow"><span>Max points per group</span><input type="number" id="oMax" value="2000" step="500"></div>
+          <div class="field" id="oStyleRow"><span>Style</span><select id="oStyle"><option value="violin">violin</option><option value="box">box</option></select></div>
+          <div class="field" id="oLogRow"><span>Log axes</span><input type="checkbox" id="oLog" style="justify-self:start"></div>
+        </div>
+        <div id="gGrOpts" class="hidden">
+          <h3>Growth rate (GR)</h3>
+          <div class="field"><span>Reference scan t₀</span><select id="grT0"></select></div>
+          <div class="field"><span>View</span><select id="grView"><option value="dose">GR vs concentration</option><option value="time">GR over time</option></select></div>
+        </div>
+        <div id="gPotOpts" class="hidden">
+          <h3>Endpoints to compare</h3>
+          <div id="potMetrics" class="small" style="display:flex;flex-direction:column;gap:2px;max-height:180px;overflow:auto"></div>
+        </div>
+        <div id="gKinOpts" class="hidden">
+          <h3>Kinetics</h3>
+          <div class="field"><span>Onset threshold</span><select id="kMode"><option value="abs">absolute value</option><option value="pctmax">% of group maximum</option></select></div>
+          <div class="field"><span>Threshold value</span><input type="number" id="kThr" value="10" step="1"></div>
         </div>
         <h3>Normalisation</h3>
         <div class="field"><span>Normalise to scan</span><select id="gNorm"><option value="">none</option></select></div>
@@ -252,11 +286,14 @@
         <div class="field"><span>Error bars</span><select id="gErr"><option value="sem">Std. error</option><option value="sd">Std. deviation</option><option value="none">None</option></select></div>
         <div class="field"><span>Time units</span><select id="gTime"><option value="h">hours</option><option value="d">days</option><option value="date">date/time</option></select></div>
         <div id="gScanRow" class="field"><span>Scan</span><select id="gScan"></select></div>
-        <div id="gCrOpts" class="hidden">
-          <h3>Concentration response</h3>
+        <div id="gCompOpts" class="hidden">
+          <h3>Compound</h3>
           <div class="field"><span>Compound</span><select id="crCompound" style="width:150px"></select></div>
-          <div class="field"><span>Response</span><select id="crResp"><option value="scan">value at scan</option><option value="auc">area under curve</option><option value="max">max over time</option></select></div>
           <div class="field"><span>Only wells with</span><select id="crFilter" style="width:150px"></select></div>
+        </div>
+        <div id="gCrOpts" class="hidden">
+          <h3>Curve fit</h3>
+          <div class="field" id="crRespRow"><span>Response</span><select id="crResp"><option value="scan">value at scan</option><option value="auc">area under curve</option><option value="max">max over time</option></select></div>
           <div class="field"><span>Top constraint</span><select id="crTop"><option value="free">free</option><option value="ctrl" selected>= control mean</option></select></div>
           <div class="field"><span>Bottom constraint</span><select id="crBottom"><option value="free" selected>free</option><option value="zero">= 0</option></select></div>
         </div>
@@ -271,11 +308,37 @@
         </div>
       </aside>
       <div class="graph-main">
+        <div class="pinbar">
+          <span id="gHint" class="small muted"></span><span class="spacer"></span>
+          <select id="pinQ" title="Which question is this figure for?"></select>
+          <input type="text" id="pinCap" placeholder="Figure caption (optional)" style="width:240px">
+          <button class="btn sm primary" id="btnPin" title="Add this graph, its table and fit results to your report">+ Add to report</button>
+        </div>
         <div id="plot"></div>
         <div id="microplate" class="microplate hidden"></div>
         <div id="fitBox" class="card fitbox hidden"></div>
         <div class="tablewrap"><table class="data" id="gTable"></table></div>
       </div>
+    </div>
+  </section>
+
+  <!-- ======================= EXPERIMENT ======================= -->
+  <section class="tab" id="tab-experiment" style="overflow:auto">
+    <div class="help exp" id="expContent"></div>
+  </section>
+
+  <!-- ======================= QUESTIONS ======================= -->
+  <section class="tab" id="tab-questions">
+    <div class="cols" style="grid-template-columns: 260px minmax(0,1fr)">
+      <aside class="side left">
+        <h3>Questions</h3>
+        <div id="qList" class="qlist"></div>
+        <h3>Report</h3>
+        <div class="field"><span>Your name(s)</span><input type="text" id="qStudent" style="width:140px"></div>
+        <div class="btn-row"><button class="btn sm primary" id="qExport">Export report (.html)</button><button class="btn sm" id="qClear">Clear report</button></div>
+        <div class="note">Answers and figures are saved in this browser automatically, and also inside the results file (tab 4 → Save results). The exported report is a single HTML file you can open, print to PDF or hand in.</div>
+      </aside>
+      <div class="qmain" id="qContent"></div>
     </div>
   </section>
 
@@ -300,6 +363,10 @@
 <script src="js/app.js"></script>
 <script src="js/analysis.js"></script>
 <script src="js/graphs.js"></script>
+<script src="js/graphs2.js"></script>
+<script src="js/sensitivity.js"></script>
+<script src="js/questions.js"></script>
+<script src="js/experiment.js"></script>
 <script src="js/help.js"></script>
 </body>
 </html>

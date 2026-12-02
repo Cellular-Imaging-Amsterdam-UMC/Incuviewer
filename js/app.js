@@ -172,6 +172,8 @@ async function selectVessel(id) {
   const firstKey = [...v.files.keys()][0].split('|');
   const im = await ImageCache.get(firstKey[0], firstKey[1], +firstKey[2], firstKey[3]);
   v.meta = im.meta;
+  v.chMeta = {};
+  for (const ch of v.channelList) { try { v.chMeta[ch] = (await ImageCache.get(firstKey[0], firstKey[1], +firstKey[2], ch)).meta; } catch (e) { /* channel missing for this image */ } }
   $('archiveInfo').textContent = `${S.archive.root} · vessel ${v.id} · ${v.wellList.length} wells × ${v.fieldList.length} images × ${v.channelList.length} channels · ${v.scanList.length} scans`;
   ['plateScan', 'scanSlider'].forEach(id => { $(id).max = v.scanList.length - 1; $(id).value = 0; });
   // initial display ranges from first image of each channel

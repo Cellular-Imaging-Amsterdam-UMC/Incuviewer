@@ -587,7 +587,8 @@ function IncuCore() {
     phase: { enabled: true, method: 'phantast', sigma: 2.0, epsilon: 0.045, classifier: null, probThreshold: 0.5, closeRadius: 2, holeFill: 300, minArea: 150, adjustSize: 0, cpDiameter: 50, cpChannels: 'ph_red', cpCellprob: 0 },
     green: { enabled: true, method: 'tophat', radius: 25, threshold: 2.0, smoothing: 1.0, edgeSplit: false, splitSens: 5, holeFill: 30, adjustSize: 0, minArea: 30, maxArea: 5000, minMean: 0, maxMean: 1e9, maxEcc: 1.0 },
     red: { enabled: true, method: 'tophat', radius: 25, threshold: 2.0, smoothing: 1.0, edgeSplit: true, splitSens: 5, holeFill: 30, adjustSize: 0, minArea: 30, maxArea: 5000, minMean: 0, maxMean: 1e9, maxEcc: 1.0 },
-    overlap: { enabled: true, minArea: 10 }
+    overlap: { enabled: true, minArea: 10 },
+    cbc: { enabled: true, threshold: 2.0, minFrac: 0 }   // cell-by-cell: nucleus is caspase+ if its mean (background-corrected) green ≥ threshold
   };
 
   function calibrate(img, meta) {
@@ -720,10 +721,51 @@ function IncuCore() {
       M[key + '_total_int'] = intInt;
       M[key + '_avg_int_int'] = objs.length ? intInt / objs.length : 0;
       if (opt.keepMasks) res[key] = { labels: s.labels, objects: objs };
-      if (opt.keepObjects) res[key + 'Objects'] = objs.map(o => [+o.areaUm.toFixed(1), +o.mean.toFixed(3), +o.intInt.toFixed(1), +o.ecc.toFixed(3)]);
       return s;
     };
     const sg = doCh('green', G), sr = doCh('red', R);
+    // ---- cell-by-cell: green signal inside every red nucleus, nucleus status, green objects with/without a nucleus
+    if (sr && G) {
+      const gimg = sg ? sg.bgsub : G;
+      const n = sr.n, gsum = new Float64Array(n + 1), gin = new Float64Array(n + 1), cnt = new Float64Array(n + 1);
+      const gHasNuc = sg ? new Uint8Array(sg.n + 1) : null;
+      for (let i = 0; i < sr.labels.length; i++) {
+        const l = sr.labels[i];
+        if (l) { gsum[l] += gimg[i]; cnt[l]++; if (sg && sg.labels[i]) gin[l]++; }
+        if (sg && l && sg.labels[i]) gHasNuc[sg.labels[i]] = 1;
+      }
+      const cb = def.cbc || { enabled: false };
+      const thr = cb.threshold !== undefined ? cb.threshold : 2;
+      let pos = 0, posA = 0, negA = 0, posR = 0, negR = 0;
+      const posLab = opt.keepMasks ? new Int32Array(sr.labels.length) : null;
+      const isPos = new Uint8Array(n + 1);
+      for (const o of sr.objects) {
+        const l = o.id; o.gmean = cnt[l] ? gsum[l] / cnt[l] : 0; o.gfrac = cnt[l] ? gin[l] / cnt[l] : 0;
+        o.casp = o.gmean >= thr && o.gfrac >= (cb.minFrac || 0);
+        if (o.casp) { pos++; posA += o.areaUm; posR += o.mean; isPos[l] = 1; } else { negA += o.areaUm; negR += o.mean; }
+      }
+      if (cb.enabled) {
+        M.cbc_pos = pos;
+        M.cbc_pct = n ? 100 * pos / n : 0;
+        M.cbc_pos_area = pos ? posA / pos : null;
+        M.cbc_neg_area = n - pos ? negA / (n - pos) : null;
+        M.cbc_pos_rint = pos ? posR / pos : null;
+        M.cbc_neg_rint = n - pos ? negR / (n - pos) : null;
+        if (posLab) { for (let i = 0; i < sr.labels.length; i++) if (isPos[sr.labels[i]]) posLab[i] = sr.labels[i]; res.cbc = { labels: posLab }; }
+      }
+      if (sg) {
+        let wn = 0; for (let l = 1; l <= sg.n; l++) wn += gHasNuc[l];
+        M.green_with_nuc = wn; M.green_no_nuc = sg.n - wn;
+        M.green_no_nuc_pct = sg.n ? 100 * (sg.n - wn) / sg.n : 0;
+        for (const o of sg.objects) o.hasNuc = gHasNuc[o.id] ? 1 : 0;
+      }
+    }
+    if (opt.keepObjects) {
+      // per-object rows: red  = [area µm², mean red, integrated red, eccentricity, mean green in nucleus, fraction of nucleus covered by green objects]
+      //                  green= [area µm², mean green, integrated green, eccentricity, overlaps a nucleus (0/1)]
+      if (sr) res.redObjects = sr.objects.map(o => [+o.areaUm.toFixed(1), +o.mean.toFixed(3), +o.intInt.toFixed(1), +o.ecc.toFixed(3), +(o.gmean || 0).toFixed(3), +(o.gfrac || 0).toFixed(3)]);
+      if (sg) res.greenObjects = sg.objects.map(o => [+o.areaUm.toFixed(1), +o.mean.toFixed(3), +o.intInt.toFixed(1), +o.ecc.toFixed(3), o.hasNuc || 0]);
+    }
     if (def.overlap && def.overlap.enabled && sg && sr) {
       const inter = new Uint8Array(w * h);
       for (let i = 0; i < inter.length; i++) inter[i] = sg.labels[i] && sr.labels[i] ? 1 : 0;
@@ -769,7 +811,16 @@ function IncuCore() {
     { key: 'overlap_area', ch: 'Overlap', name: 'Overlap Object Area', unit: 'µm²/Image' },
     { key: 'overlap_confluence', ch: 'Overlap', name: 'Overlap Object Confluence', unit: 'Percent' },
     { key: 'overlap_red_with_green', ch: 'Overlap', name: 'Red Objects with Green (double positive)', unit: '1/Image' },
-    { key: 'overlap_pct_red', ch: 'Overlap', name: 'Double-positive % of Red Objects', unit: 'Percent' });
+    { key: 'overlap_pct_red', ch: 'Overlap', name: 'Double-positive % of Red Objects', unit: 'Percent' },
+    { key: 'green_with_nuc', ch: 'Overlap', name: 'Green Objects on a Nucleus', unit: '1/Image' },
+    { key: 'green_no_nuc', ch: 'Overlap', name: 'Green Objects without Nucleus', unit: '1/Image' },
+    { key: 'green_no_nuc_pct', ch: 'Overlap', name: 'Green Objects without Nucleus (% of green)', unit: 'Percent' },
+    { key: 'cbc_pct', ch: 'Cell-by-cell', name: 'Caspase+ Nuclei (% of nuclei)', unit: 'Percent' },
+    { key: 'cbc_pos', ch: 'Cell-by-cell', name: 'Caspase+ Nuclei Count', unit: '1/Image' },
+    { key: 'cbc_pos_area', ch: 'Cell-by-cell', name: 'Caspase+ Nuclei Mean Area', unit: 'µm²' },
+    { key: 'cbc_neg_area', ch: 'Cell-by-cell', name: 'Caspase− Nuclei Mean Area', unit: 'µm²' },
+    { key: 'cbc_pos_rint', ch: 'Cell-by-cell', name: 'Caspase+ Nuclei Mean Red Intensity', unit: 'RCU' },
+    { key: 'cbc_neg_rint', ch: 'Cell-by-cell', name: 'Caspase− Nuclei Mean Red Intensity', unit: 'RCU' });
 
   // ------------------------------------------------- curve fitting (4PL)
   function fit4PL(xs, ys, cons) {
