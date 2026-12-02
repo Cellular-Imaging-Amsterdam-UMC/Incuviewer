@@ -117,7 +117,7 @@ const Report = {
   save() {
     store.set('report.notes', this.notes); store.set('report.student', this.student);
     try { localStorage.setItem('incuview.report.figures', JSON.stringify(this.figures)); }
-    catch (e) { toast('Browser storage is full: figures are kept until you close the tab. Save the results file (Run tab) to keep your report.', true); }
+    catch (e) { if (!this._warned) { this._warned = true; toast('Browser storage is not available (full, or blocked by the page this app is embedded in). Your report is kept until you close the tab: save the results file (Run tab) to keep it.', true); } }
   },
   fillQuestionSelect(sel) {
     if (!sel) return;

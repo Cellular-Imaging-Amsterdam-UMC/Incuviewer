@@ -318,7 +318,7 @@ const Graphs = {
       const [sk, w, f] = k.split('|'); const si = R.scans.findIndex(s => s.key === sk);
       const items = pm && pm.wells[w] ? pm.wells[w].items : [];
       const tv = []; [...types].forEach(t => { const its = items.filter(i => i.type === t); tv.push(its.map(i => i.name).join(' + '), its.map(i => i.conc ?? '').join(' + '), its.map(i => i.units ?? '').join(' + ')); });
-      rows.push([si + 1, localISO(R.scans[si].date), R.scans[si].elapsed.toFixed(3), w, w[0], w.slice(1), f, pm ? Archive.groupKey(pm, w) : '', ...tv, ...keys.map(kk => m[kk] !== undefined ? +m[kk].toPrecision(6) : '')]);
+      rows.push([si + 1, localISO(R.scans[si].date), R.scans[si].elapsed.toFixed(3), w, w[0], w.slice(1), f, pm ? Archive.groupKey(pm, w) : '', ...tv, ...keys.map(kk => typeof m[kk] === 'number' && isFinite(m[kk]) ? +m[kk].toPrecision(6) : '')]);
     }
     rows.sort((a, b) => a[0] === b[0] ? Archive.wellSort(a[3], b[3]) || a[6] - b[6] : a[0] - b[0]);
     download(`incuview_tidy_vessel${R.vessel}.csv`, this.csv(rows), 'text/csv');
