@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IncuView</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">IncuView<span>Incucyte archive viewer &amp; analyzer</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="plate" disabled>1 Plate</button>
+    <button data-tab="images" disabled>2 Images</button>
+    <button data-tab="analysis" disabled>3 Analysis</button>
+    <button data-tab="run" disabled>4 Run</button>
+    <button data-tab="graphs" disabled>5 Graphs &amp; export</button>
+    <button data-tab="help">Help</button>
+  </nav>
+  <div class="archive-info" id="archiveInfo"></div>
+  <button class="btn" id="perfBtn" title="Performance settings" aria-label="Performance settings">⚙ Performance</button>
+  <label class="btn primary" title="Select the archive folder (the one containing EssenFiles)">Open archive…<input type="file" id="folderInput" webkitdirectory directory multiple hidden></label>
+</header>
+
+<main>
+  <!-- ======================= WELCOME ======================= -->
+  <section class="tab active" id="tab-welcome">
+    <div class="dropzone" id="dropzone">
+      <h1>Open an Incucyte archive</h1>
+      <p class="muted">Everything runs locally in your browser. No data is uploaded anywhere.</p>
+      <ol>
+        <li>Click <b>Open archive…</b> (top right) and pick the archive folder, i.e. the folder that contains <code>EssenFiles</code> (and the <code>.icarch</code> file).</li>
+        <li>Or drag that folder onto this box.</li>
+        <li>The browser may ask to confirm "upload" of many files: this only gives the page read access; nothing leaves your computer.</li>
+      </ol>
+      <div class="btn-row" style="justify-content:center"><label class="btn primary">Choose archive folder…<input type="file" id="folderInput2" webkitdirectory directory multiple hidden></label>
+        <label class="btn" title="Open a saved IncuView results file (graphs only, no images needed)">Open saved results…<input type="file" id="loadResults2" accept=".json" hidden></label></div>
+      <div id="loadStatus" class="muted small" style="margin-top:14px"></div>
+      <div class="progress hidden" id="loadProgress" style="margin-top:8px"><div></div></div>
+    </div>
+  </section>
+
+  <!-- ======================= PLATE ======================= -->
+  <section class="tab" id="tab-plate">
+    <div class="plate-wrap">
+      <div class="btn-row">
+        <label class="inline">Vessel <select id="vesselSel"></select></label>
+        <label class="inline">Plate map <select id="plateMapSel"></select></label>
+        <label class="inline">Colour by <select id="colorBySel">
+          <option value="Compound">Compound</option><option value="GrowthCondition">Growth condition / reagent</option>
+          <option value="CellType">Cell type</option><option value="group">Replicate group</option><option value="none">None</option></select></label>
+        <label class="inline">Thumbnails <select id="thumbSel">
+          <option value="none">Off</option><option value="composite">Composite</option><option value="Ph">Phase</option><option value="C1">Green</option><option value="C2">Red</option></select></label>
+        <span class="small muted" id="thumbStatus"></span>
+      </div>
+      <div class="btn-row">
+        <span class="muted">Scan</span>
+        <input type="range" id="plateScan" min="0" max="0" value="0" style="flex:1;max-width:520px">
+        <span id="plateScanLabel" class="mono small"></span>
+      </div>
+      <div class="plate-big" id="plateBig"></div>
+      <div class="muted small">Click a well for details · double-click to open its images.</div>
+    </div>
+    <aside class="side right" style="width:320px;flex:none">
+      <h3>Well</h3><div id="plateWellInfo" class="wellinfo muted">Click a well.</div>
+      <h3>Legend</h3><div id="plateLegend" class="legend"></div>
+      <h3>Experiment</h3><div id="vesselInfo" class="kv"></div>
+      <h3>Plate map notes</h3><div id="plateNotes" class="small"></div>
+    </aside>
+  </section>
+
+  <!-- ======================= IMAGES ======================= -->
+  <section class="tab" id="tab-images">
+    <div class="cols">
+      <aside class="side left">
+        <h3>Plate navigator</h3>
+        <div id="plateNav"></div>
+        <h3>Image (field) in well</h3>
+        <div id="fieldBtns" class="btn-row"></div>
+        <h3>Well contents</h3>
+        <div id="imgWellInfo" class="wellinfo small"></div>
+        <h3>Keyboard</h3>
+        <div class="small muted">← / → previous / next scan · ↑ / ↓ previous / next well · Space play · + / − zoom · F or 0 fit · drag to pan · mouse wheel or pinch to zoom · two-finger scroll pans</div>
+      </aside>
+      <div class="center">
+        <div class="toolbar">
+          <span class="title" id="imgTitle">—</span>
+          <span class="spacer"></span>
+          <button class="btn sm" id="btnFit" title="Fit image (F)">Fit</button>
+          <button class="btn sm" id="btn11" title="Actual pixels">1:1</button>
+          <button class="btn sm" id="btnExportImg" title="Save current composite as PNG">Save PNG</button>
+          <button class="btn sm primary" id="btnAddSet" title="Add this image to the analysis image set">+ Add to analysis image set</button>
+        </div>
+        <div class="viewer" id="viewMain"><div class="loading-badge hidden" id="imgLoading">loading…</div></div>
+        <div class="timeline">
+          <button class="btn sm" id="btnPlay" title="Play / pause (Space)">▶</button>
+          <button class="btn sm" id="btnPrev">◀</button>
+          <input type="range" id="scanSlider" min="0" max="0" value="0">
+          <button class="btn sm" id="btnNext">▶︎|</button>
+          <span class="tlabel" id="scanLabel">—</span>
+        </div>
+        <div class="statusbar" id="pixInfo">Move the cursor over the image to read pixel values.</div>
+      </div>
+      <aside class="side right">
+        <h3>Channels</h3>
+        <div id="channelPanel"></div>
+        <div class="btn-row" style="margin-bottom:6px"><button class="btn sm" id="btnAutoAll">Auto-scale all</button><label class="inline small"><input type="checkbox" id="autoEach"> auto-scale every image</label></div>
+        <h3>Spectral unmixing</h3>
+        <div class="field"><span>% Red removed from Green</span><input type="number" id="unmixRG" step="0.5" min="0" max="100"></div>
+        <div class="field"><span>% Green removed from Red</span><input type="number" id="unmixGR" step="0.5" min="0" max="100"></div>
+        <div class="note">Red fluorophores (e.g. NucLight Red) bleed into the green channel. Incucyte recommends 2–8 % red-from-green unmixing (manual p. 97). The values are applied to display <i>and</i> analysis.</div>
+        <h3>Image metadata</h3>
+        <div id="imgMeta" class="kv small"></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================= ANALYSIS DEFINITION ======================= -->
+  <section class="tab" id="tab-analysis">
+    <div class="cols wide-left">
+      <aside class="side left">
+        <h3>1 · Image set for training/preview</h3>
+        <div class="imgset" id="imgSetList"></div>
+        <div class="btn-row"><button class="btn sm" id="btnAddCurrent">+ current image</button><button class="btn sm" id="btnAddSuggested" title="Adds first and last scan of a high-dose and a control well">+ suggested set</button></div>
+        <div class="note">Pick 2–4 images that represent the biology: e.g. an untreated control and a treated well, early and late scans (manual p. 120).</div>
+        <h3>2 · Analysis parameters</h3>
+        <div class="btn-row" style="margin-bottom:8px">
+          <input type="text" id="defName" style="flex:1" placeholder="Definition name">
+        </div>
+        <div id="defForm"></div>
+        <div class="btn-row">
+          <button class="btn sm" id="btnSaveDef">Save definition…</button>
+          <label class="btn sm">Load definition…<input type="file" id="loadDef" accept=".json" hidden></label>
+          <button class="btn sm" id="btnResetDef">Reset defaults</button>
+        </div>
+      </aside>
+      <div class="center">
+        <div class="toolbar">
+          <button class="btn sm" id="anPrev">◀</button>
+          <span class="title" id="anTitle">No image selected</span>
+          <button class="btn sm" id="anNext">▶</button>
+          <span class="sep"></span>
+          <button class="btn sm primary" id="btnPreview">Preview</button>
+          <button class="btn sm" id="btnPreviewAll">Preview all</button>
+          <span class="sep"></span>
+          <label class="inline small"><input type="checkbox" id="lyPhase" checked>Phase mask</label>
+          <label class="inline small"><input type="checkbox" id="lyGreen" checked>Green</label>
+          <label class="inline small"><input type="checkbox" id="lyRed" checked>Red</label>
+          <label class="inline small"><input type="checkbox" id="lyOverlap">Overlap</label>
+          <label class="inline small"><input type="checkbox" id="lyFill">fill</label>
+          <span class="spacer"></span>
+          <span class="small muted">Display:</span>
+          <label class="inline small"><input type="checkbox" id="anShowPh" checked>Ph</label>
+          <label class="inline small"><input type="checkbox" id="anShowG" checked>G</label>
+          <label class="inline small"><input type="checkbox" id="anShowR" checked>R</label>
+        </div>
+        <div class="toolbar hidden" id="scribbleBar">
+          <span class="small"><b>Pixel classifier training</b> — paint examples:</span>
+          <button class="btn sm" id="scCell" style="border-color:#ffd200">Cells (1)</button>
+          <button class="btn sm" id="scBg" style="border-color:#00aaff">Background (2)</button>
+          <button class="btn sm" id="scPan">Pan (Esc)</button>
+          <label class="inline small">Brush <input type="range" id="scBrush" min="1" max="30" value="6" style="width:90px"></label>
+          <button class="btn sm" id="scClear">Clear this image</button>
+          <label class="inline small"><input type="checkbox" id="scShow" checked>show</label>
+          <span class="spacer"></span>
+          <button class="btn sm primary" id="btnTrain">Train classifier</button>
+          <span class="small muted" id="trainStatus"></span>
+        </div>
+        <div class="viewer" id="viewAnalysis"><div class="loading-badge hidden" id="anLoading">processing…</div></div>
+        <div class="statusbar" id="anInfo">Add images to the image set, set parameters, then press Preview.</div>
+      </div>
+      <aside class="side right">
+        <h3>Preview results (this image)</h3>
+        <div id="anMetrics" class="small muted">—</div>
+        <h3>Object under cursor</h3>
+        <div id="anObj" class="kv small muted">—</div>
+        <h3>All previewed images</h3>
+        <div id="anAllMetrics" class="small muted">—</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ======================= RUN ======================= -->
+  <section class="tab" id="tab-run">
+    <div class="run-wrap">
+      <aside class="side left">
+        <h3>Scans</h3>
+        <div class="btn-row" style="margin-bottom:4px"><button class="btn sm" id="scanAll">All</button><button class="btn sm" id="scanNone">None</button></div>
+        <div class="scanlist" id="scanList"></div>
+        <h3>Images per well</h3>
+        <div id="runFields" class="btn-row"></div>
+      </aside>
+      <div class="run-main">
+        <div class="card">
+          <h2>Wells to analyze</h2>
+          <div class="muted small" style="margin-bottom:6px">Click/drag to select, click row/column headers to toggle a whole row/column. Ctrl/⌘ or Shift adds to the selection.</div>
+          <div id="plateRun" style="max-width:760px"></div>
+          <div class="btn-row" style="margin-top:8px"><button class="btn sm" id="runSelAll">Select all with images</button><button class="btn sm" id="runSelNone">Clear</button><span class="small muted" id="runCount"></span></div>
+        </div>
+        <div class="card">
+          <h2>Run</h2>
+          <div class="small" id="runDefSummary"></div>
+          <div class="small muted" id="runPerf" style="margin:6px 0"></div>
+          <label class="inline small" style="margin:6px 0"><input type="checkbox" id="keepObjects" checked>Keep per-object measurements (needed for histograms)</label>
+          <div class="btn-row"><button class="btn primary" id="btnRun">Run analysis</button><button class="btn" id="btnPause" disabled>Pause</button><button class="btn" id="btnCancel" disabled>Cancel</button>
+            <span class="small muted" id="runStatus"></span></div>
+          <div class="progress" style="margin-top:10px"><div id="runBar"></div></div>
+          <div class="log" id="runLog" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <h2>Results file</h2>
+          <div class="small muted" style="margin-bottom:6px">Save results (incl. the analysis definition) to continue later or to share with classmates.</div>
+          <div class="btn-row"><button class="btn" id="btnSaveResults" disabled>Save results…</button><label class="btn">Load results…<input type="file" id="loadResults" accept=".json" hidden></label>
+          <span class="small muted" id="resultsInfo"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= GRAPHS ======================= -->
+  <section class="tab" id="tab-graphs">
+    <div class="cols" style="grid-template-columns: 300px minmax(0,1fr)">
+      <aside class="side left">
+        <h3>Graph type</h3>
+        <select id="gType" style="width:100%">
+          <option value="time">Time plot</option>
+          <option value="plate">Microplate graph</option>
+          <option value="cr">Concentration response (EC50/IC50)</option>
+          <option value="hist">Histogram (objects)</option>
+          <option value="bar">Bar chart at one scan</option>
+        </select>
+        <h3>Metric</h3>
+        <select id="gMetric" style="width:100%"></select>
+        <div class="btn-row" style="margin-top:6px"><button class="btn sm" id="btnUserMetric">+ user-defined ratio metric</button></div>
+        <div id="userMetricForm" class="note hidden">
+          <div class="field"><span>Numerator</span><select id="umNum" style="width:150px"></select></div>
+          <div class="field"><span>Denominator</span><select id="umDen" style="width:150px"></select></div>
+          <div class="field"><span>Multiply by</span><input type="number" id="umMul" value="100"></div>
+          <div class="field"><span>Name</span><input type="text" id="umName" style="width:150px" placeholder="auto"></div>
+          <div class="btn-row"><button class="btn sm primary" id="umAdd">Add</button><button class="btn sm" id="umCancel">Cancel</button></div>
+        </div>
+        <div id="gHistOpts" class="hidden">
+          <div class="field"><span>Channel</span><select id="hCh"><option value="red">Red</option><option value="green">Green</option><option value="phase">Phase cells (Cellpose)</option></select></div>
+          <div class="field"><span>Feature</span><select id="hFeat"><option value="0">Area (µm²)</option><option value="1">Mean intensity</option><option value="2">Integrated intensity</option><option value="3">Eccentricity</option></select></div>
+          <div class="field"><span>Bins</span><input type="number" id="hBins" value="40"></div>
+        </div>
+        <h3>Normalisation</h3>
+        <div class="field"><span>Normalise to scan</span><select id="gNorm"><option value="">none</option></select></div>
+        <div class="field"><span>Display as</span><select id="gNormMode"><option value="ratio">ratio (x/x₀)</option><option value="pct">% of x₀</option><option value="diff">difference (x−x₀)</option></select></div>
+        <h3>Grouping</h3>
+        <div class="field"><span>Group by</span><select id="gGroup"><option value="rep">Replicates (plate map)</option><option value="well">Individual wells</option></select></div>
+        <div class="field"><span>Error bars</span><select id="gErr"><option value="sem">Std. error</option><option value="sd">Std. deviation</option><option value="none">None</option></select></div>
+        <div class="field"><span>Time units</span><select id="gTime"><option value="h">hours</option><option value="d">days</option><option value="date">date/time</option></select></div>
+        <div id="gScanRow" class="field"><span>Scan</span><select id="gScan"></select></div>
+        <div id="gCrOpts" class="hidden">
+          <h3>Concentration response</h3>
+          <div class="field"><span>Compound</span><select id="crCompound" style="width:150px"></select></div>
+          <div class="field"><span>Response</span><select id="crResp"><option value="scan">value at scan</option><option value="auc">area under curve</option><option value="max">max over time</option></select></div>
+          <div class="field"><span>Only wells with</span><select id="crFilter" style="width:150px"></select></div>
+          <div class="field"><span>Top constraint</span><select id="crTop"><option value="free">free</option><option value="ctrl" selected>= control mean</option></select></div>
+          <div class="field"><span>Bottom constraint</span><select id="crBottom"><option value="free" selected>free</option><option value="zero">= 0</option></select></div>
+        </div>
+        <h3>Wells</h3>
+        <div id="plateGraph"></div>
+        <div class="btn-row" style="margin-top:6px"><button class="btn sm" id="gSelAll">All analyzed</button><button class="btn sm" id="gSelNone">None</button></div>
+        <h3>Export</h3>
+        <div class="btn-row">
+          <button class="btn sm" id="expWide" title="Incucyte-style table: one column per well/group">Metric table (.csv)</button>
+          <button class="btn sm" id="expTidy" title="Long format with all metrics + plate map info; ideal for R / Python / Excel pivot">All data, tidy (.csv)</button>
+          <button class="btn sm" id="expObjects">Objects (.csv)</button>
+        </div>
+      </aside>
+      <div class="graph-main">
+        <div id="plot"></div>
+        <div id="microplate" class="microplate hidden"></div>
+        <div id="fitBox" class="card fitbox hidden"></div>
+        <div class="tablewrap"><table class="data" id="gTable"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= HELP ======================= -->
+  <section class="tab" id="tab-help" style="overflow:auto">
+    <div class="help" id="helpContent"></div>
+  </section>
+</main>
+
+<div class="modal-bg hidden" id="perfModal"><div class="modal" role="dialog" aria-label="Performance settings">
+  <div class="modal-head"><b>Performance &amp; resource limits</b><button class="btn sm" id="perfClose">Close</button></div>
+  <div id="perfBody"></div>
+</div></div>
+
+<script src="vendor/plotly.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/archive.js"></script>
+<script src="js/viewer.js"></script>
+<script src="js/plate.js"></script>
+<script src="js/cellpose-core.js"></script>
+<script src="js/cellpose.js"></script>
+<script src="js/app.js"></script>
+<script src="js/analysis.js"></script>
+<script src="js/graphs.js"></script>
+<script src="js/help.js"></script>
+</body>
+</html>

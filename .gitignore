@@ -1,0 +1,15 @@
+# Never commit imaging data, models or results
+*.tif
+*.tiff
+*.icarch
+*.sdf
+*.PlateMap
+*.ehf
+*.onnx
+*.results.json
+*.definition.json
+*.csv
+EssenFiles/
+ProgEssen/
+.DS_Store
+._*
