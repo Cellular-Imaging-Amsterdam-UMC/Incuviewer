@@ -43,7 +43,7 @@ const Sensitivity = {
     $('sensParam').onchange = () => this.paramDefaults();
     $('sensRun').onclick = () => this.run();
     $('sensStop').onclick = () => { this.stop = true; };
-    $('sensPin').onclick = () => Report.pinFrom('sensPlot', $('sensQ').value, `Sensitivity of results to ${this.lastParamLabel || 'parameter'}`, this._table, $('sensInfo').textContent);
+    $('sensPin').onclick = () => Report.pinFrom('sensPlot', $('sensQ').value, '', this._table, $('sensInfo').textContent);
   },
   open(paramKey) {
     this.ensureModal();

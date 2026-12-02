@@ -144,16 +144,15 @@ const Report = {
       this.figures.push({ id: Date.now() + Math.random(), q, caption, img, table: table ? JSON.parse(JSON.stringify(table)) : null, note: note || '', created: new Date().toISOString() });
       this.save();
       const qi = QUESTIONS.findIndex(x => x.id === q);
-      toast(`Figure added to the report (${qi >= 0 ? 'Q' + (qi + 1) : 'General'}). See tab 6 Questions.`);
+      toast(`Figure added to the report (${qi >= 0 ? 'Q' + (qi + 1) : 'General'}).${caption ? '' : ' Write its caption in tab 6 Questions.'}`);
       this.render();
     } catch (e) { toast(e.message, true); }
   },
   pinGraph() {
     const t = $('gType').value;
     if (t === 'plate') { toast('The microplate graph cannot be added as an image: use a time plot instead.', true); return; }
-    const title = ($('plot').layout && $('plot').layout.title && $('plot').layout.title.text) || 'Figure';
     const fit = $('fitBox').classList.contains('hidden') ? '' : $('fitBox').innerText;
-    this.pinFrom('plot', $('pinQ').value, $('pinCap').value || title, Graphs._table, fit);
+    this.pinFrom('plot', $('pinQ').value, $('pinCap').value.trim(), Graphs._table, fit);
     $('pinCap').value = '';
   },
   render() {
@@ -162,7 +161,7 @@ const Report = {
     $('qStudent').value = this.student;
     const q = QUESTIONS.find(x => x.id === this.cur), qi = QUESTIONS.indexOf(q);
     const figs = this.figures.filter(f => f.q === this.cur);
-    const figHTML = figs.length ? figs.map(f => `<div class="qfig" data-id="${f.id}"><img src="${f.img}" alt=""><div class="qfig-body"><input type="text" class="qcap" value="${esc(f.caption)}"><div class="small muted">${new Date(f.created).toLocaleString()}${f.table ? ' · table: ' + f.table.rows.length + ' rows' : ''}</div><div class="btn-row"><button class="btn sm" data-act="up">↑</button><button class="btn sm" data-act="down">↓</button><button class="btn sm" data-act="del">Remove</button></div></div></div>`).join('') : '<div class="muted small">No figures yet. Make a graph in tab 5 and press “+ Add to report”.</div>';
+    const figHTML = figs.length ? figs.map(f => `<div class="qfig" data-id="${f.id}"><img src="${f.img}" alt=""><div class="qfig-body"><textarea class="qcap ${f.caption && f.caption.trim() ? '' : 'missing'}" rows="2" placeholder="Write your caption: what does this figure show, and what should the reader notice?">${esc(f.caption || '')}</textarea>${f.caption && f.caption.trim() ? '' : '<div class="small" style="color:var(--warn)">Caption missing</div>'}<div class="small muted">${new Date(f.created).toLocaleString()}${f.table ? ' · table: ' + f.table.rows.length + ' rows' : ''}</div><div class="btn-row"><button class="btn sm" data-act="up">↑</button><button class="btn sm" data-act="down">↓</button><button class="btn sm" data-act="del">Remove</button></div></div></div>`).join('') : '<div class="muted small">No figures yet. Make a graph in tab 5 and press “+ Add to report”.</div>';
     if (!q) {
       el.innerHTML = `<h2>General figures</h2><div class="qfigs">${figHTML}</div>`;
     } else {
@@ -179,7 +178,7 @@ const Report = {
     }
     el.querySelectorAll('.qfig').forEach(d => {
       const id = +d.dataset.id, f = this.figures.find(x => x.id === id);
-      d.querySelector('.qcap').onchange = (e) => { f.caption = e.target.value; this.save(); };
+      d.querySelector('.qcap').onchange = (e) => { f.caption = e.target.value; this.save(); this.render(); };
       d.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
         const i = this.figures.indexOf(f);
         if (b.dataset.act === 'del') this.figures.splice(i, 1);
@@ -190,8 +189,8 @@ const Report = {
   },
   renderListOnly() { this.renderList(); },
   renderList() {
-    const done = (q) => ({ n: this.figures.filter(f => f.q === q.id).length, a: (this.notes[q.id] || '').trim().length > 0 });
-    $('qList').innerHTML = QUESTIONS.map((q, i) => { const d = done(q); return `<div class="qcard ${q.id === this.cur ? 'active' : ''}" data-q="${q.id}"><div class="qn">Q${i + 1}</div><div><div class="qt">${esc(q.short)}</div><div class="small muted">${d.n} figure${d.n === 1 ? '' : 's'}${d.a ? ' · answered' : ''}</div></div></div>`; }).join('') +
+    const done = (q) => ({ n: this.figures.filter(f => f.q === q.id).length, a: (this.notes[q.id] || '').trim().length > 0, nc: this.figures.filter(f => f.q === q.id && !(f.caption || '').trim()).length });
+    $('qList').innerHTML = QUESTIONS.map((q, i) => { const d = done(q); return `<div class="qcard ${q.id === this.cur ? 'active' : ''}" data-q="${q.id}"><div class="qn">Q${i + 1}</div><div><div class="qt">${esc(q.short)}</div><div class="small muted">${d.n} figure${d.n === 1 ? '' : 's'}${d.a ? ' · answered' : ''}${d.nc ? ` · <span style="color:var(--warn)">${d.nc} caption${d.nc === 1 ? '' : 's'} missing</span>` : ''}</div></div></div>`; }).join('') +
       `<div class="qcard ${this.cur === 'general' ? 'active' : ''}" data-q="general"><div class="qn">+</div><div><div class="qt">General figures</div><div class="small muted">${this.figures.filter(f => f.q === 'general').length} figure(s)</div></div></div>`;
     $('qList').querySelectorAll('.qcard').forEach(c => c.onclick = () => { this.cur = c.dataset.q; this.render(); });
   },
@@ -199,7 +198,7 @@ const Report = {
   exportHTML() {
     const R = S.results, d = R ? R.def : S.def;
     let fn = 0;
-    const section = (title, q, figs, answer) => `<section><h2>${esc(title)}</h2>${q ? `<p class="bg">${q.background}</p>` : ''}${answer ? `<h3>Answer</h3><div class="answer">${esc(answer).replace(/\n/g, '<br>')}</div>` : (q ? '<p class="missing">(no answer written)</p>' : '')}${figs.map(f => `<figure><img src="${f.img}" alt=""><figcaption><b>Figure ${++fn}.</b> ${esc(f.caption)}</figcaption>${f.note ? `<div class="fit">${esc(f.note).replace(/\n/g, '<br>')}</div>` : ''}${f.table ? `<details><summary>Data table</summary>${this.tableHTML(f.table)}</details>` : ''}</figure>`).join('')}</section>`;
+    const section = (title, q, figs, answer) => `<section><h2>${esc(title)}</h2>${q ? `<p class="bg">${q.background}</p>` : ''}${answer ? `<h3>Answer</h3><div class="answer">${esc(answer).replace(/\n/g, '<br>')}</div>` : (q ? '<p class="missing">(no answer written)</p>' : '')}${figs.map(f => `<figure><img src="${f.img}" alt=""><figcaption><b>Figure ${++fn}.</b> ${f.caption && f.caption.trim() ? esc(f.caption) : '<span class="missing">(caption missing)</span>'}</figcaption>${f.note ? `<div class="fit">${esc(f.note).replace(/\n/g, '<br>')}</div>` : ''}${f.table ? `<details><summary>Data table</summary>${this.tableHTML(f.table)}</details>` : ''}</figure>`).join('')}</section>`;
     const methods = `<section><h2>Methods (automatically generated)</h2><p>Images: Incucyte archive “${esc(R ? R.archive : (S.archive ? S.archive.root : ''))}”, vessel ${esc(R ? R.vessel : (S.vessel ? S.vessel.id : ''))}, ${R ? R.scans.length : '?'} scans, ${R ? R.wells.length : '?'} wells, ${R ? R.fields.length : '?'} image(s) per well, 10× (${R && R.pixelSize ? R.pixelSize.toFixed(3) : '1.24'} µm/pixel).
       Analysis in IncuView (open-source, browser based): spectral unmixing ${d.unmix.redInGreen}% red→green.
       Phase: ${d.phase.enabled ? (d.phase.method === 'cellpose' ? `Cellpose-SAM (diameter ${d.phase.cpDiameter} µm)` : d.phase.method === 'classifier' ? 'random-forest pixel classifier' : `PHANTAST local contrast (σ = ${d.phase.sigma} px, ε = ${d.phase.epsilon})`) : 'not analysed'}.
