@@ -152,7 +152,7 @@ Object.assign(Graphs, {
         xaxis: { title: 'Elapsed (hours)', gridcolor: '#2a323d' }, yaxis: { title: 'GR value', gridcolor: '#2a323d', range: [-1.05, 1.25] }, shapes: zones, annotations: ann }), this.plotConfig('GR_time'));
       this._table = { head: ['Concentration', ...xs.map(x => x.toFixed(1) + ' h')], rows: groups.map(([c, ws]) => [`${Archive.fmtConc(c)} ${units}`, ...xs.map((x, i) => fmt(this.stats(ws.map(w => gr(w, i))).mean))]).concat([['control fold change', ...ctrlFold.map(fmt)]]) };
       this.renderTable();
-      this.showFit(`Control wells (n=${ctrl.length}) grew ${fmt(ctrlFold[ctrlFold.length - 1])}× from t₀ to the last scan. Where GR < 0, treated wells contain fewer cells than at t₀, i.e. cells are being lost (cytotoxic).`);
+      this.showFit(`Control wells (n=${ctrl.length}) grew ${fmt(ctrlFold[ctrlFold.length - 1])}× from t₀ to the last scan. Where GR < 0, treated wells contain fewer cells than at t₀, i.e. cells are being lost (cytotoxic).` + this.grExplain(key, R.scans.length - 1, t0, groups, ctrlFold, gr));
       return;
     }
     const si = +$('gScan').value;
@@ -176,11 +176,46 @@ Object.assign(Graphs, {
     Plotly.react('plot', traces, this.layout({ title: { text: `GR dose–response at ${R.scans[si].elapsed.toFixed(1)} h (${this.metricInfo(key).name})`, font: { size: 14 } },
       xaxis: { type: 'log', title: `${comp} concentration (${units})`, gridcolor: '#2a323d' }, yaxis: { title: 'GR value', gridcolor: '#2a323d', range: [-1.05, 1.25] }, shapes: zones, annotations: ann }), this.plotConfig('GR_dose'));
     const kNet = (w) => { const x = this.wellValue(key, si, w), x0 = this.wellValue(key, t0, w); return x && x0 ? Math.log(x / x0) / (R.scans[si].elapsed - R.scans[t0].elapsed) : null; };
-    this._table = { head: ['Concentration', 'GR mean', 'SD', 'n', 'Net growth rate (1/h)', 'Doubling time (h)'], rows: groups.map(([c, ws], k) => { const kn = this.stats(ws.map(kNet)).mean; return [`${Archive.fmtConc(c)} ${units}`, fmt(st[k].mean), fmt(st[k].sd), st[k].n, kn === null ? '' : kn.toFixed(4), kn > 0 ? (Math.LN2 / kn).toFixed(1) : (kn < 0 ? 'cells lost' : '')]; })
+    this._table = { head: ['Concentration', 'GR mean', 'SD', 'n', 'Net growth rate (1/h)', 'Doubling time (h)'], rows: groups.map(([c, ws], k) => { const kn = this.stats(ws.map(kNet)).mean; return [`${Archive.fmtConc(c)} ${units}`, fmt(st[k].mean), fmt(st[k].sd), st[k].n, kn === null ? '' : kn.toFixed(4), kn === null ? '' : Math.abs(kn) < 0.002 ? 'no net growth' : kn > 0 ? (Math.LN2 / kn).toFixed(1) : 'cells lost']; })
       .concat([['control', '1 (by definition)', '', ctrl.length, (() => { const kn = this.stats(ctrl.map(c => kNet(c.w))).mean; return kn === null ? '' : kn.toFixed(4); })(), (() => { const kn = this.stats(ctrl.map(c => kNet(c.w))).mean; return kn > 0 ? (Math.LN2 / kn).toFixed(1) : ''; })()]]) };
     this.renderTable();
     this.showFit(`<b>GR metrics</b> (Hafner et al., Nat. Methods 2016) · GR50 = <b>${gr50 === null ? 'not reached' : fmt(gr50) + ' ' + esc(units)}</b> · GRmax (highest dose) = <b>${fmt(grMax)}</b> · GR∞ (fit) = ${fit ? fmt(fit.bottom) : '–'} · GEC50 = ${fit ? fmt(fit.EC50) + ' ' + esc(units) : '–'} · Hill = ${fit ? fit.hill.toFixed(2) : '–'} · R² = ${fit ? fit.r2.toFixed(3) : '–'}<br>` +
-      `Interpretation: GRmax ${grMax < 0 ? '< 0 → at the highest dose the number of cells <b>decreases</b> (cytotoxic).' : grMax < 0.1 ? '≈ 0 → growth is fully arrested (cytostatic).' : '> 0 → cells still grow, only more slowly (partial cytostasis).'}`);
+      `Interpretation: GRmax ${grMax < 0 ? '< 0 → at the highest dose the number of cells <b>decreases</b> (cytotoxic).' : grMax < 0.1 ? '≈ 0 → growth is fully arrested (cytostatic).' : '> 0 → cells still grow, only more slowly (partial cytostasis).'}` + this.grExplain(key, si, t0, groups, ctrlFold, gr));
+  },
+
+  /** Explanation of the GR calculation with a worked example taken from the current data. */
+  grExplain(key, si, t0, groups, ctrlFold, gr) {
+    const R = S.results, mi = this.metricInfo(key), dt = R.scans[si].elapsed - R.scans[t0].elapsed;
+    // worked example: a mid-range dose (most instructive), first well of that group
+    const g = groups[Math.floor(groups.length / 2)] || groups[0];
+    let ex = '';
+    if (g) {
+      const w = g[1][0], x0 = this.wellValue(key, t0, w), x = this.wellValue(key, si, w), cf = ctrlFold[si];
+      const val = gr(w, si);
+      if (x0 && x !== null && cf && val !== null) {
+        const a = Math.log2(x / x0), c = Math.log2(cf);
+        ex = `<div class="grx-ex"><b>Worked example</b>: well ${esc(w)} (${Archive.fmtConc(g[0])} ${esc(this.compoundInfo(w) ? this.compoundInfo(w).units : '')}), from ${R.scans[t0].elapsed.toFixed(1)} h to ${R.scans[si].elapsed.toFixed(1)} h (Δt = ${dt.toFixed(1)} h)
+          <table><tr><td>treated well</td><td>x₀ = ${fmt(x0)}</td><td>x = ${fmt(x)}</td><td>x / x₀ = ${fmt(x / x0)}</td><td>log₂ = ${a.toFixed(3)}</td></tr>
+          <tr><td>controls (mean of wells)</td><td colspan="2"></td><td>x_ctrl / x_ctrl₀ = ${fmt(cf)}</td><td>log₂ = ${c.toFixed(3)}</td></tr></table>
+          GR = 2^(${a.toFixed(3)} / ${c.toFixed(3)}) − 1 = 2^${(a / c).toFixed(3)} − 1 = <b>${val.toFixed(2)}</b>.
+          In words: the controls went through ${c.toFixed(2)} doublings, the treated well through ${a.toFixed(2)}${a < 0 ? ' (negative: it lost cells)' : ''}, i.e. ${(100 * a / c).toFixed(0)} % of the control growth rate.</div>`;
+      }
+    }
+    return `<div class="grx"><b>How GR is calculated</b> (Hafner, Niepel, Chung &amp; Sorger, <i>Nat. Methods</i> 13:521, 2016)
+      <div class="grx-f">GR(c, t) = 2<sup>k(c) / k(0)</sup> − 1 &nbsp;&nbsp; with &nbsp;&nbsp; k(c) = log₂( x(c, t) / x(c, t₀) )</div>
+      <ul>
+        <li><b>x(c, t)</b>: the cell number (here: ${esc(mi.name)}) in a well treated with concentration c at time t; <b>x(c, t₀)</b>: the same well at the reference scan t₀. Using the well's own t₀ value corrects for differences in seeding.</li>
+        <li><b>k(c)</b> = log₂ fold change = the number of population doublings during the interval (negative if cells are lost). <b>k(0)</b> is the same for the control wells (no compound), averaged over the control wells.</li>
+        <li>The ratio k(c)/k(0) is the treated growth rate relative to the control growth rate. 2<sup>…</sup> − 1 maps it onto a scale from −1 to 1.</li>
+      </ul>
+      <table class="grx-scale"><tr><th>GR</th><th>meaning</th></tr>
+        <tr><td>1</td><td>grows like the control: no effect</td></tr>
+        <tr><td>0 … 1</td><td>grows more slowly: partial cytostatic effect</td></tr>
+        <tr><td>0</td><td>no net growth: complete cytostasis</td></tr>
+        <tr><td>−1 … 0</td><td>cell number falls below the starting number: cytotoxic (−1 = all cells gone)</td></tr></table>
+      <div>Why not “% of control”? Relative cell count (x / x_ctrl) depends on how fast the controls grew and on the assay duration. A drug that only slows division and one that kills cells can give the same % of control. GR is independent of the control's division rate and separates the two. From the GR dose–response: <b>GR50</b> = concentration where GR = 0.5, <b>GRmax</b> = GR at the highest tested dose, <b>GR∞</b> = fitted GR at infinite dose. Here the controls doubled ${Math.log2(ctrlFold[si] || 1).toFixed(2)} times in ${dt.toFixed(1)} h${ctrlFold[si] > 1 ? ` (doubling time ≈ ${(dt / Math.log2(ctrlFold[si])).toFixed(1)} h)` : ''}.</div>
+      ${ex}
+    </div>`;
   },
 
   // ---------------------------------------------------------------- Q2: potency over time
