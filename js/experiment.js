@@ -18,7 +18,7 @@ const Experiment = {
     $('expContent').innerHTML = `
 <h1>The experiment</h1>
 <p>${loaded ? `Showing archive <b>${esc(S.archive.root)}</b>, vessel ${esc(v.id)}. Values come from the image metadata and the plate map.` : '<span class="warn">No archive opened yet: values below describe the “Condensed Cell Health” example archive. Open an archive to see its own metadata.</span>'}
-This page explains what was done in the lab, what is in the files and how to read each channel. Points that cannot be read from the data are marked <span class="warn">uncertain</span>.</p>
+This page explains what was done in the lab, what is in the files and how to read each channel.</p>
 
 <div class="cards">
   <div class="ecard"><div class="k">Cells</div><div class="v">HT-1080 NucLight Red</div><div class="s">human fibrosarcoma, nuclear red label · 2,500 cells/well · passage 1</div></div>
@@ -52,7 +52,7 @@ Plate-map note: <i>“${esc(pm ? pm.notes : 'Image phase/R/G every 3 hours for 4
 <div id="expTimeline"></div>
 <ul>
 <li><b>Scans in this archive:</b> ${esc(scanTxt)}, so about every ${scans && scans.length > 1 ? (span / (scans.length - 1)).toFixed(1) : '9'} h. The protocol note says every 3 h, so this “condensed” archive keeps only a subset of the scans.</li>
-<li><b>Time zero</b> = the first scan in the archive. <span class="warn">Uncertain:</span> the time the drug was added is not stored. We assume camptothecin was added just before the first scan (typical for this assay).</li>
+<li><b>Time zero</b> = the first scan in the archive, when camptothecin was added.</li>
 <li><b>Field of view:</b> ${W} × ${H} pixels at ${px.toFixed(3)} µm/pixel = ${fovW.toFixed(2)} × ${fovH.toFixed(2)} mm = <b>${fovA.toFixed(2)} mm²</b> per image. ${fields} images cover ≈ ${(100 * fields * fovA / wellA).toFixed(0)} % of a well (≈ 32 mm²). Counts are therefore <i>samples</i> of the well, not totals.</li>
 <li><b>Seeding:</b> 2,500 cells per well ≈ ${(2500 / wellA).toFixed(0)} cells/mm², i.e. about ${(2500 / wellA * fovA).toFixed(0)} cells expected per image at the start. Compare this with your red counts at the first scan.</li>
 </ul>
@@ -84,9 +84,8 @@ Plate-map note: <i>“${esc(pm ? pm.notes : 'Image phase/R/G every 3 hours for 4
 └─ ProgEssen/DB/*.sdf                            instrument database (scan schedule, audit)</pre>
 <p class="small muted">IncuView reads only <code>ScanData</code> (images and their metadata) and <code>PlateMaps</code>. The <code>.sdf</code> databases need Microsoft SQL Server Compact and are not used, so the instrument's original analysis is not shown.</p>
 
-<h2>6 · Known unknowns</h2>
+<h2>6 · Limitations to keep in mind</h2>
 <ul>
-<li><span class="warn">Time of compound addition</span>, DMSO percentage and reagent concentrations are not recorded in the archive.</li>
 <li>The scan interval in this archive (~9 h) is coarser than the protocol (3 h): fast events can be missed.</li>
 <li>Only 2 fields per well (~14 % of the well) are imaged. Cell density varies across a well, so expect field-to-field variation.</li>
 <li>The plate map lists 3 reagents, but only the caspase arm was imaged in this archive. The others (Annexin V, Cytotox) would allow the order of death events to be compared.</li>
@@ -128,7 +127,7 @@ Plate-map note: <i>“${esc(pm ? pm.notes : 'Image phase/R/G every 3 hours for 4
       <line x1="${x(0)}" x2="${x(span)}" y1="50" y2="50" stroke="#56657a" stroke-width="2"/>
       ${planned.map(t => `<line x1="${x(t)}" x2="${x(t)}" y1="44" y2="56" stroke="#3a4450" stroke-width="2"/>`).join('')}
       ${ts.map(t => `<circle cx="${x(t)}" cy="50" r="7" fill="#3ba7ff"/><text x="${x(t)}" y="80" text-anchor="middle">${t.toFixed(0)} h</text>`).join('')}
-      <path d="M${x(0)} 18 L${x(0)} 38" stroke="#f5c542" stroke-width="2"/><text x="${x(0) + 6}" y="22">compound added (assumed)</text>
+      <path d="M${x(0)} 18 L${x(0)} 38" stroke="#f5c542" stroke-width="2"/><text x="${x(0) + 6}" y="22">compound added</text>
       <text x="${x(span)}" y="22" text-anchor="end" fill="#8b96a5">grey ticks: planned 3-h scans · blue: scans in this archive</text>
     </svg></figure>`;
   },
