@@ -42,6 +42,7 @@ const Sensitivity = {
     d.onclick = (e) => { if (e.target === d) d.classList.add('hidden'); };
     $('sensParam').onchange = () => this.paramDefaults();
     $('sensRun').onclick = () => this.run();
+    $('sensMetrics').addEventListener('change', () => { if (this.last) this.replot(); });
     $('sensStop').onclick = () => { this.stop = true; };
     $('sensPin').onclick = () => Report.pinFrom('sensPlot', $('sensQ').value, '', this._table, $('sensInfo').textContent);
   },
@@ -50,9 +51,10 @@ const Sensitivity = {
     if (paramKey) $('sensParam').value = paramKey;
     this.paramDefaults();
     const sel = new Set(paramKey === 'red.splitSens' || paramKey === 'red.threshold' ? ['red_count', 'red_avg_area', 'cbc_pct'] : paramKey === 'phase.epsilon' ? ['phase_confluence'] : ['cbc_pct', 'overlap_pct_red', 'green_no_nuc_pct']);
+    this.last = null;
     $('sensMetrics').innerHTML = SENS_METRICS.map(k => { const m = Core.METRICS.find(x => x.key === k); return m ? `<label class="inline"><input type="checkbox" value="${k}" ${sel.has(k) ? 'checked' : ''}>${esc(m.name)}</label>` : ''; }).join('');
     Report.fillQuestionSelect($('sensQ')); $('sensQ').value = 'q5';
-    $('sensInfo').innerHTML = S.imageSet.length ? `Runs on the <b>${S.imageSet.length} image(s)</b> of the analysis image set (Analysis tab), each line = one image. The current value of the parameter is marked with a dashed line.` : '<span style="color:var(--warn)">The image set is empty: add images in the Analysis tab first (e.g. “+ suggested set”).</span>';
+    $('sensInfo').innerHTML = S.imageSet.length ? `Runs on the <b>${S.imageSet.length} image(s)</b> of the analysis image set (Analysis tab). Each ticked metric gets its own panel; <b>each line = one image</b>. The current value of the parameter is marked with a dashed line. You can tick or untick metrics after a run: the plot updates without re-running.${S.imageSet.length === 1 ? ' <span style="color:var(--warn)">Only one image in the set, so you will see one line per panel. Add more images (e.g. “+ suggested set”) to compare.</span>' : ''}` : '<span style="color:var(--warn)">The image set is empty: add images in the Analysis tab first (e.g. “+ suggested set”).</span>';
     $('sensModal').classList.remove('hidden');
   },
   paramDefaults() {
@@ -92,21 +94,33 @@ const Sensitivity = {
     } catch (e) { toast('Sensitivity analysis failed: ' + e.message, true); }
     this.running = false; $('sensRun').disabled = false; $('sensStop').disabled = true;
     this.lastParamLabel = P.label;
-    this.plot(P, values, items, metrics, res, cur);
+    this.last = { P, values, items, res, cur };
+    this.replot();
+  },
+  replot() {
+    const L = this.last; if (!L) return;
+    const metrics = [...$('sensMetrics').querySelectorAll('input:checked')].map(i => i.value);
+    if (!metrics.length) { Plotly.purge('sensPlot'); $('sensTable').innerHTML = '<tr><td class="muted">Tick at least one metric.</td></tr>'; return; }
+    this.plot(L.P, L.values, L.items, metrics, L.res, L.cur);
   },
   plot(P, values, items, metrics, res, cur) {
     const n = metrics.length, traces = [], shapes = [], annotations = [];
-    const gap = 0.06, h = (1 - gap * (n - 1)) / n;
-    const layout = Graphs.layout({ title: { text: `Effect of ${P.label}`, font: { size: 14 } }, margin: { l: 70, r: 20, t: 40, b: 50 }, legend: { orientation: 'h', y: -0.12, font: { size: 10 } } });
+    const H = Math.max(420, 90 + 170 * n);
+    $('sensPlot').style.height = H + 'px';
+    const gap = Math.min(0.12, 60 / H), h = (1 - gap * (n - 1)) / n;
+    const layout = Graphs.layout({ height: H, title: { text: `Effect of ${P.label}`, font: { size: 14 } }, margin: { l: 60, r: 20, t: 60, b: 90 }, legend: { orientation: 'h', y: -60 / H, yanchor: 'top', font: { size: 11 } } });
     metrics.forEach((mk, mi) => {
       const m = Core.METRICS.find(x => x.key === mk), ax = mi === 0 ? '' : String(mi + 1);
       const y0 = 1 - (mi + 1) * h - mi * gap;
-      layout['yaxis' + ax] = { title: { text: m ? m.name : mk, font: { size: 10 } }, domain: [y0, y0 + h], gridcolor: '#2a323d', anchor: 'x' + ax };
+      layout['yaxis' + ax] = { domain: [y0, y0 + h], gridcolor: '#2a323d', anchor: 'x' + ax };
+      annotations.push({ xref: 'paper', yref: 'paper', x: 0, y: y0 + h, yanchor: 'bottom', xanchor: 'left', showarrow: false, text: `<b>${esc(m ? m.name : mk)}</b>${m && m.unit ? ' (' + esc(m.unit) + ')' : ''}`, font: { size: 12 } });
       layout['xaxis' + ax] = { gridcolor: '#2a323d', anchor: 'y' + ax, matches: mi ? 'x' : undefined, showticklabels: mi === n - 1, title: mi === n - 1 ? P.label : undefined };
       items.forEach((it, ii) => traces.push({ x: values, y: res.map(r => r[ii] ? r[ii][mk] : null), xaxis: 'x' + ax, yaxis: 'y' + ax, mode: 'lines+markers', name: Analysis.itemLabel(it), legendgroup: 'i' + ii, showlegend: mi === 0, line: { color: PALETTE[ii % PALETTE.length] } }));
+      const hasData = res.some(r => r.some(x => x && typeof x[mk] === 'number'));
+      if (!hasData) annotations.push({ xref: 'paper', yref: 'y' + ax + ' domain', x: 0.5, y: 0.5, text: mk.startsWith('phase_') ? 'phase was not analysed in this run: tick this metric before pressing Run' : 'no data for this metric with the current settings', showarrow: false, font: { color: '#f0b429', size: 12 } });
       if (cur !== undefined) shapes.push({ type: 'line', xref: 'x' + ax, yref: 'y' + ax + ' domain', x0: cur, x1: cur, y0: 0, y1: 1, line: { color: '#f5c542', dash: 'dash', width: 1 } });
     });
-    layout.shapes = shapes;
+    layout.shapes = shapes; layout.annotations = annotations;
     Plotly.react('sensPlot', traces, layout, { responsive: true, displaylogo: false });
     const head = [P.label, ...metrics.flatMap(mk => { const m = Core.METRICS.find(x => x.key === mk); return [`${m ? m.name : mk} (mean)`, 'range over images']; })];
     const rows = values.map((v, vi) => [v, ...metrics.flatMap(mk => { const vals = res[vi].map(r => r ? r[mk] : null).filter(x => x !== null && x !== undefined); return [fmt(Graphs.stats(vals).mean), vals.length ? `${fmt(Math.min(...vals))}–${fmt(Math.max(...vals))}` : '']; })]);

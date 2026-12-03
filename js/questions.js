@@ -136,7 +136,7 @@ const Report = {
   async snapshot(divId) {
     const gd = $(divId);
     if (!gd || !gd.data || !gd.data.length) throw new Error('Nothing to capture: make a graph first.');
-    return Plotly.toImage({ data: gd.data, layout: this.lightLayout(gd.layout) }, { format: 'png', width: 1100, height: 620 });
+    return Plotly.toImage({ data: gd.data, layout: this.lightLayout(gd.layout) }, { format: 'png', width: 1100, height: Math.max(620, (gd.layout && gd.layout.height) || 0) });
   },
   async pinFrom(divId, q, caption, table, note) {
     try {
