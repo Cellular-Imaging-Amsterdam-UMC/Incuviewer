@@ -126,11 +126,20 @@ Object.assign(Graphs, {
       const lc = Math.log2(cf); if (Math.abs(lc) < 0.05) return null; // control did not grow → undefined
       return Math.pow(2, Math.log2(Math.max(x, 1e-9) / x0) / lc) - 1;
     };
-    return { dosed, ctrl, ctrlFold, gr, t0 };
+    // time-resolved GR: each scan interval (i-1 → i) on its own
+    const ctrlInt = R.scans.map((s, i) => i === 0 ? null : this.stats(ctrl.map(c => { const a = raw(c.w, i), b = raw(c.w, i - 1); return a !== null && b ? a / b : null; })).mean);
+    const grInt = (w, i) => {
+      if (i === 0) return null;
+      const x = raw(w, i), x0 = raw(w, i - 1), cf = ctrlInt[i];
+      if (x === null || !x0 || !cf) return null;
+      const lc = Math.log2(cf); if (Math.abs(lc) < 0.05) return null;
+      return Math.pow(2, Math.log2(Math.max(x, 1e-9) / x0) / lc) - 1;
+    };
+    return { dosed, ctrl, ctrlFold, gr, t0, ctrlInt, grInt };
   },
   grPlot(wells) {
     const R = S.results, key = $('gMetric').value, view = $('grView').value;
-    const { dosed, ctrl, ctrlFold, gr, t0 } = this.grValues(wells, key);
+    const { dosed, ctrl, ctrlFold, gr, t0, ctrlInt, grInt } = this.grValues(wells, key);
     if (!dosed.length) throw new Error('No wells with the selected compound.');
     const units = dosed[0].units, comp = $('crCompound').value, err = $('gErr').value;
     const groups = this.byConc(dosed);
@@ -142,6 +151,23 @@ Object.assign(Graphs, {
     const ann = [{ xref: 'paper', yref: 'y', x: 0.01, y: -0.5, text: 'cytotoxic: cell number falls', showarrow: false, font: { color: '#ff9a9a', size: 11 }, xanchor: 'left' },
       { xref: 'paper', yref: 'y', x: 0.01, y: 0.5, text: 'cytostatic: slower growth', showarrow: false, font: { color: '#c9d1dc', size: 11 }, xanchor: 'left' },
       { xref: 'paper', yref: 'y', x: 0.01, y: 1.05, text: 'no effect (= control growth)', showarrow: false, font: { color: '#7fe0a8', size: 11 }, xanchor: 'left' }];
+    if (view === 'interval') {
+      const idx = R.scans.map((s, i) => i).slice(1);
+      const mid = idx.map(i => (R.scans[i - 1].elapsed + R.scans[i].elapsed) / 2);
+      const lab = idx.map(i => `${R.scans[i - 1].elapsed.toFixed(0)}–${R.scans[i].elapsed.toFixed(0)} h`);
+      const traces = groups.slice().reverse().map(([c, ws]) => {
+        const st = idx.map(i => this.stats(ws.map(w => grInt(w, i))));
+        return { x: mid, y: st.map(s => s.mean), text: lab, hovertemplate: '%{text}: GR %{y:.2f}<extra>' + `${Archive.fmtConc(c)} ${units}` + '</extra>', name: `${Archive.fmtConc(c)} ${units}`, mode: 'lines+markers', error_y: err === 'none' ? undefined : { type: 'data', array: st.map(s => s[err]), visible: true, thickness: 1 } };
+      });
+      Plotly.react('plot', traces, this.layout({ title: { text: `Time-resolved GR: growth in each scan interval (${this.metricInfo(key).name})`, font: { size: 14 } },
+        xaxis: { title: 'Scan interval (hours)', gridcolor: '#2a323d', tickvals: mid, ticktext: lab }, yaxis: { title: 'GR value in interval', gridcolor: '#2a323d', range: [-1.05, 1.25] }, shapes: zones, annotations: ann }), this.plotConfig('GR_interval'));
+      this._table = { head: ['Concentration', ...lab], rows: groups.map(([c, ws]) => [`${Archive.fmtConc(c)} ${units}`, ...idx.map(i => fmt(this.stats(ws.map(w => grInt(w, i))).mean))]).concat([['control fold change in interval', ...idx.map(i => fmt(ctrlInt[i]))]]) };
+      this.renderTable();
+      const ex = Math.min(2, R.scans.length - 1);
+      this.showFit(`Each point compares growth <b>within one scan interval</b> with the controls' growth in the same interval. Cumulative GR (view “GR over time”) averages everything since t₀; the time-resolved view shows <b>when</b> the response changes: a dose can first stop growth (GR ≈ 0), then cause cell loss (GR &lt; 0), or later recover (GR rising again).` +
+        this.grExplain(key, ex, ex - 1, groups, ctrlInt, grInt, { group: groups.length - 1 }));
+      return;
+    }
     if (view === 'time') {
       const xs = R.scans.map(s => s.elapsed);
       const traces = groups.slice().reverse().map(([c, ws]) => {
@@ -184,10 +210,10 @@ Object.assign(Graphs, {
   },
 
   /** Explanation of the GR calculation with a worked example taken from the current data. */
-  grExplain(key, si, t0, groups, ctrlFold, gr) {
+  grExplain(key, si, t0, groups, ctrlFold, gr, opt) {
     const R = S.results, mi = this.metricInfo(key), dt = R.scans[si].elapsed - R.scans[t0].elapsed;
-    // worked example: a mid-range dose (most instructive), first well of that group
-    const g = groups[Math.floor(groups.length / 2)] || groups[0];
+    // worked example: a mid-range dose (most instructive) unless another is requested, first well of that group
+    const g = groups[opt && opt.group !== undefined ? opt.group : Math.floor(groups.length / 2)] || groups[0];
     let ex = '';
     if (g) {
       const w = g[1][0], x0 = this.wellValue(key, t0, w), x = this.wellValue(key, si, w), cf = ctrlFold[si];
