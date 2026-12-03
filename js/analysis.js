@@ -292,7 +292,8 @@ const Analysis = {
     const M = r.metrics;
     const rows = Core.METRICS.filter(m => M[m.key] !== undefined && !/_mm2|avg_int_int|phase_area/.test(m.key) && !(m.key === 'phase_count' && M.phase_avg_area === undefined));
     $('anMetrics').innerHTML = `<table class="data">${rows.map(m => `<tr><td>${m.name}</td><td class="mono">${fmt(M[m.key])}</td><td class="muted">${m.unit}</td></tr>`).join('')}</table><div class="small muted" style="margin-top:4px">computed in ${(r.ms / 1000 || 0).toFixed(1)} s</div>`;
-    $('anInfo').textContent = `Phase confluence ${fmt(M.phase_confluence)} % · green objects ${M.green_count ?? '–'} · red objects ${M.red_count ?? '–'} · overlap ${M.overlap_count ?? '–'}   (hover objects for details; double-click to fit)`;
+    const offs = ['phase', 'green', 'red'].filter(k => S.def[k] && !S.def[k].enabled).map(k => k[0].toUpperCase() + k.slice(1));
+    $('anInfo').textContent = `Phase confluence ${fmt(M.phase_confluence)} % · green objects ${M.green_count ?? '–'} · red objects ${M.red_count ?? '–'} · overlap ${M.overlap_count ?? '–'}${offs.length ? `   ⚠ switched off: ${offs.join(', ')} (tick in the section header)` : '   (hover objects for details; double-click to fit)'}`;
   },
   overlay() {
     const r = this.pv; if (!r) { this.view.setOverlay(null); return; }

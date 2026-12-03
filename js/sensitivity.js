@@ -69,6 +69,8 @@ const Sensitivity = {
     const param = $('sensParam').value, P = SENS_PARAMS.find(x => x.k === param);
     const metrics = [...$('sensMetrics').querySelectorAll('input:checked')].map(i => i.value);
     if (!metrics.length) { toast('Tick at least one metric.', true); return; }
+    const blocked = metrics.map(mk => this.whyNoData(mk)).filter(t => t.includes('switched off'));
+    if (blocked.length) toast([...new Set(blocked)][0].replace(/^no data: /, 'Note: '), true);
     const from = +$('sensFrom').value, to = +$('sensTo').value, steps = Math.max(2, Math.min(20, +$('sensSteps').value || 6));
     const values = Array.from({ length: steps }, (_, i) => +(from + (to - from) * i / (steps - 1)).toPrecision(4));
     const base = Analysis.effectiveDef();
@@ -103,6 +105,18 @@ const Sensitivity = {
     if (!metrics.length) { Plotly.purge('sensPlot'); $('sensTable').innerHTML = '<tr><td class="muted">Tick at least one metric.</td></tr>'; return; }
     this.plot(L.P, L.values, L.items, metrics, L.res, L.cur);
   },
+  /** Explain why a metric has no values, based on which segmentations are switched on. */
+  whyNoData(mk) {
+    const d = S.def, off = [];
+    const needRed = /^(red_|cbc_|overlap_|green_no_nuc|green_with_nuc)/.test(mk), needGreen = /^(green_|cbc_|overlap_)/.test(mk);
+    if (needRed && !(d.red && d.red.enabled)) off.push('Red fluorescence');
+    if (needGreen && !(d.green && d.green.enabled)) off.push('Green fluorescence');
+    if (/^cbc_/.test(mk) && !(d.cbc && d.cbc.enabled)) off.push('Cell-by-cell');
+    if (/^overlap_/.test(mk) && !(d.overlap && d.overlap.enabled)) off.push('Overlap');
+    if (off.length) return `no data: ${off.join(' and ')} ${off.length > 1 ? 'are' : 'is'} switched off in tab 3 (tick the box in the section header, or press Reset defaults)`;
+    if (mk.startsWith('phase_')) return d.phase && d.phase.enabled && d.phase.method === 'cellpose' && Cellpose.state !== 'ready' ? 'no data: Cellpose is selected for phase but its model is not loaded' : d.phase && !d.phase.enabled ? 'no data: Phase is switched off in tab 3' : 'phase was not analysed in this run: tick this metric before pressing Run';
+    return 'no data for this metric with the current settings (e.g. no objects found)';
+  },
   plot(P, values, items, metrics, res, cur) {
     const n = metrics.length, traces = [], shapes = [], annotations = [];
     const H = Math.max(420, 90 + 170 * n);
@@ -117,7 +131,7 @@ const Sensitivity = {
       layout['xaxis' + ax] = { gridcolor: '#2a323d', anchor: 'y' + ax, matches: mi ? 'x' : undefined, showticklabels: mi === n - 1, title: mi === n - 1 ? P.label : undefined };
       items.forEach((it, ii) => traces.push({ x: values, y: res.map(r => r[ii] ? r[ii][mk] : null), xaxis: 'x' + ax, yaxis: 'y' + ax, mode: 'lines+markers', name: Analysis.itemLabel(it), legendgroup: 'i' + ii, showlegend: mi === 0, line: { color: PALETTE[ii % PALETTE.length] } }));
       const hasData = res.some(r => r.some(x => x && typeof x[mk] === 'number'));
-      if (!hasData) annotations.push({ xref: 'paper', yref: 'y' + ax + ' domain', x: 0.5, y: 0.5, text: mk.startsWith('phase_') ? 'phase was not analysed in this run: tick this metric before pressing Run' : 'no data for this metric with the current settings', showarrow: false, font: { color: '#f0b429', size: 12 } });
+      if (!hasData) annotations.push({ xref: 'paper', yref: 'y' + ax + ' domain', x: 0.5, y: 0.5, text: this.whyNoData(mk), showarrow: false, font: { color: '#f0b429', size: 12 } });
       if (cur !== undefined) shapes.push({ type: 'line', xref: 'x' + ax, yref: 'y' + ax + ' domain', x0: cur, x1: cur, y0: 0, y1: 1, line: { color: '#f5c542', dash: 'dash', width: 1 } });
     });
     layout.shapes = shapes; layout.annotations = annotations;
